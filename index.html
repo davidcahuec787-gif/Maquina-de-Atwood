@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Máquina de Atwood</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;600;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Variables ─────────────────────────────── */
+    :root {
+      --bg:       #0f0a0a;
+      --surface:  #1a1010;
+      --card:     #1f1414;
+      --border:   #3a2020;
+      --accent:   #ff6b4a;
+      --accent2:  #ff3a5c;
+      --danger:   #ffb347;
+      --text:     #f0e8e8;
+      --muted:    #8a6a6a;
+      --radius:   14px;
+      --mono:     'Share Tech Mono', monospace;
+      --sans:     'Barlow Condensed', sans-serif;
+    }
+
+    /* ─── Reset ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 5rem;
+      overflow-x: hidden;
+    }
+
+    /* ─── Animated grid bg ──────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,107,74,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,107,74,.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      animation: gridShift 20s linear infinite;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    @keyframes gridShift {
+      0%   { background-position: 0 0; }
+      100% { background-position: 40px 40px; }
+    }
+
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(255,58,92,.07) 0%, transparent 70%);
+      bottom: -150px; left: -150px;
+      pointer-events: none;
+      z-index: 0;
+      animation: orbPulse 9s ease-in-out infinite alternate;
+    }
+
+    @keyframes orbPulse {
+      0%   { transform: scale(1);   opacity: .6; }
+      100% { transform: scale(1.3); opacity: 1;  }
+    }
+
+    /* ─── Particle canvas ───────────────────────── */
+    #particleCanvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Layout ────────────────────────────────── */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 700px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* ─── Header ────────────────────────────────── */
+    header {
+      text-align: center;
+      animation: fadeDown .6s ease both;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: .65rem;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      color: var(--accent2);
+      background: rgba(91,143,255,.08);
+      border: 1px solid rgba(91,143,255,.22);
+      border-radius: 99px;
+      padding: .25rem .85rem;
+      margin-bottom: .85rem;
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 5vw, 2.8rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+    }
+
+    h1 span { color: var(--accent2); }
+
+    .subtitle {
+      margin-top: .5rem;
+      color: var(--muted);
+      font-size: .88rem;
+      font-family: var(--mono);
+    }
+
+    /* ─── Card ──────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      animation: fadeUp .5s ease both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      opacity: .5;
+    }
+
+    .card:nth-child(2) { animation-delay: .05s; }
+    .card:nth-child(3) { animation-delay: .10s; }
+    .card:nth-child(4) { animation-delay: .15s; }
+    .card:nth-child(5) { animation-delay: .20s; }
+
+    .card-title {
+      font-size: .68rem;
+      font-family: var(--mono);
+      letter-spacing: .13em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 1.1rem;
+    }
+
+    /* ─── Hint under card title ─────────────────── */
+    .card-hint {
+      font-size: .7rem;
+      font-family: var(--mono);
+      color: var(--muted);
+      margin-top: -.6rem;
+      margin-bottom: 1.1rem;
+      opacity: .7;
+    }
+
+    /* ─── Fields ────────────────────────────────── */
+    .fields { display: flex; flex-direction: column; gap: .9rem; }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: .5rem;
+      align-items: center;
+    }
+
+    /* Row sin unidad (g, a, T) */
+    .field-row.no-unit {
+      grid-template-columns: 1fr auto;
+    }
+
+    .field-label {
+      grid-column: 1 / -1;
+      font-size: .72rem;
+      font-family: var(--mono);
+      color: var(--muted);
+      letter-spacing: .08em;
+      margin-bottom: -.2rem;
+    }
+
+    .field-label .sym {
+      color: var(--accent2);
+      font-weight: 700;
+    }
+
+    .field-label .opt {
+      color: var(--muted);
+      font-size: .62rem;
+      opacity: .7;
+    }
+
+    input[type="number"] {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: .95rem;
+      padding: .6rem .85rem;
+      width: 100%;
+      transition: border-color .2s, box-shadow .2s;
+      outline: none;
+      appearance: textfield;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+    input[type="number"]:focus {
+      border-color: var(--accent2);
+      box-shadow: 0 0 0 3px rgba(91,143,255,.14);
+    }
+
+    input::placeholder { color: var(--muted); font-size: .8rem; }
+
+    select {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--accent2);
+      font-family: var(--mono);
+      font-size: .78rem;
+      padding: .6rem .55rem;
+      cursor: pointer;
+      outline: none;
+      transition: border-color .2s;
+      min-width: 70px;
+    }
+
+    select:focus { border-color: var(--accent2); }
+
+    /* ─── Divider ───────────────────────────────── */
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 1rem 0;
+    }
+
+    /* ─── Botones ───────────────────────────────── */
+    .btn-row {
+      display: flex;
+      gap: .75rem;
+      margin-top: .25rem;
+    }
+
+    #btnCalcular {
+      flex: 1;
+      background: linear-gradient(135deg, rgba(91,143,255,.18), rgba(74,240,176,.12));
+      border: 1px solid rgba(91,143,255,.4);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: .88rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      padding: .85rem 1.2rem;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #btnCalcular::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(91,143,255,.15), rgba(74,240,176,.08));
+      opacity: 0;
+      transition: opacity .2s;
+    }
+
+    #btnCalcular:hover {
+      border-color: var(--accent2);
+      box-shadow: 0 6px 24px rgba(91,143,255,.2);
+      transform: translateY(-1px);
+    }
+
+    #btnCalcular:hover::after { opacity: 1; }
+    #btnCalcular:active { transform: translateY(0); }
+
+    .btn-clear {
+      background: transparent;
+      border: 1px solid rgba(255,95,135,.3);
+      border-radius: 10px;
+      color: var(--danger);
+      font-family: var(--mono);
+      font-size: .82rem;
+      padding: .85rem 1.2rem;
+      cursor: pointer;
+      transition: all .2s;
+      white-space: nowrap;
+    }
+
+    .btn-clear:hover {
+      background: rgba(255,95,135,.08);
+      border-color: var(--danger);
+    }
+
+    /* ─── Result wrapper ────────────────────────── */
+    #resultWrapper {
+      transition: opacity .3s, transform .3s;
+    }
+
+    #resultWrapper.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      display: none;
+    }
+
+    #resultWrapper.visible {
+      display: block;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ─── Result cards ──────────────────────────── */
+    #resultContainer {
+      display: flex;
+      flex-direction: column;
+      gap: .7rem;
+    }
+
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: .9rem 1.1rem;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      grid-template-rows: auto auto;
+      column-gap: 1rem;
+      align-items: center;
+      animation: fadeUp .4s ease both;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .result-card::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--accent2), var(--accent));
+    }
+
+    .result-var {
+      grid-row: 1 / 3;
+      font-family: var(--mono);
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--accent2);
+      line-height: 1;
+      min-width: 2.2rem;
+      text-align: center;
+    }
+
+    .result-value {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .result-unit {
+      font-size: .75rem;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .result-formula {
+      font-family: var(--mono);
+      font-size: .7rem;
+      color: var(--muted);
+      letter-spacing: .04em;
+    }
+
+    /* ─── Error card ────────────────────────────── */
+    .result-error {
+      background: rgba(255,95,135,.07);
+      border: 1px solid rgba(255,95,135,.25);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      font-family: var(--mono);
+      font-size: .82rem;
+      color: var(--danger);
+      letter-spacing: .04em;
+    }
+
+    /* ─── Anim canvas ───────────────────────────── */
+    .anim-wrap {
+      width: 100%;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #0d1018;
+      border: 1px solid var(--border);
+    }
+
+    #animCanvas {
+      display: block;
+      width: 100%;
+      height: 200px;
+    }
+
+    /* ─── Ref grid ──────────────────────────────── */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: .65rem;
+    }
+
+    .ref-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .7rem .9rem;
+      font-family: var(--mono);
+      font-size: .75rem;
+    }
+
+    .ref-name { color: var(--muted); margin-bottom: .25rem; font-size: .63rem; letter-spacing: .06em; }
+    .ref-eq   { color: var(--accent2); }
+
+    /* ─── Keyframes ─────────────────────────────── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Responsive ────────────────────────────── */
+    @media (max-width: 500px) {
+      .field-row { grid-template-columns: 1fr auto; }
+      .ref-grid  { grid-template-columns: 1fr; }
+      #animCanvas { height: 160px; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <canvas id="particleCanvas"></canvas>
+
+  <div class="wrapper">
+
+    <!-- ── Header ── -->
+    <header>
+      <div class="badge">Física I · Segunda Ley de Newton</div>
+      <h1>Máquina de <span>Atwood</span></h1>
+      <p class="subtitle">Ingresa los valores que conoces — el sistema resuelve el resto</p>
+    </header>
+
+    <!-- ── Inputs ── -->
+    <div class="card">
+      <div class="card-title">Valores conocidos</div>
+      <p class="card-hint">Llena los que sabes · deja vacíos los que quieres encontrar</p>
+
+      <div class="fields">
+
+        <!-- M -->
+        <div class="field-row">
+          <span class="field-label"><span class="sym">M</span> — Masa mayor (lado que baja)</span>
+          <input type="number" id="inputM" placeholder="ej. 5.0" min="0" step="any" />
+          <select id="unitM">
+            <option value="1">kg</option>
+            <option value="0.001">g</option>
+          </select>
+        </div>
+
+        <!-- m -->
+        <div class="field-row">
+          <span class="field-label"><span class="sym">m</span> — Masa menor (lado que sube)</span>
+          <input type="number" id="inputm" placeholder="ej. 3.0" min="0" step="any" />
+          <select id="unitm">
+            <option value="1">kg</option>
+            <option value="0.001">g</option>
+          </select>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- g -->
+        <div class="field-row no-unit">
+          <span class="field-label">
+            <span class="sym">g</span> — Gravedad
+            <span class="opt">(por defecto 9.8 m/s²)</span>
+          </span>
+          <input type="number" id="inputG" placeholder="9.8" value="9.8" min="0" step="any" style="max-width:130px;" />
+        </div>
+
+        <hr class="divider" />
+
+        <!-- a -->
+        <div class="field-row no-unit">
+          <span class="field-label">
+            <span class="sym">a</span> — Aceleración del sistema
+            <span class="opt">(opcional)</span>
+          </span>
+          <input type="number" id="inputA" placeholder="m/s²" step="any" style="max-width:130px;" />
+        </div>
+
+        <!-- T -->
+        <div class="field-row no-unit">
+          <span class="field-label">
+            <span class="sym">T</span> — Tensión en la cuerda
+            <span class="opt">(opcional)</span>
+          </span>
+          <input type="number" id="inputT" placeholder="N" min="0" step="any" style="max-width:130px;" />
+        </div>
+
+      </div>
+
+      <!-- Botones -->
+      <div class="btn-row" style="margin-top:1.4rem;">
+        <button id="btnCalcular" onclick="calcular()">⚡ RESOLVER SISTEMA</button>
+        <button class="btn-clear" onclick="limpiar()">✕ Limpiar</button>
+      </div>
+    </div>
+
+    <!-- ── Resultados ── -->
+    <div id="resultWrapper" class="card hidden">
+      <div class="card-title">Resultados</div>
+      <div id="resultContainer"></div>
+    </div>
+
+    <!-- ── Animación ── -->
+    <div class="card">
+      <div class="card-title">Simulación del sistema</div>
+      <div class="anim-wrap">
+        <canvas id="animCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- ── Referencia de fórmulas ── -->
+    <div class="card">
+      <div class="card-title">Referencia de fórmulas</div>
+      <div class="ref-grid">
+        <div class="ref-item">
+          <div class="ref-name">Aceleración</div>
+          <div class="ref-eq">a = (M − m)·g / (M + m)</div>
+        </div>
+        <div class="ref-item">
+          <div class="ref-name">Tensión</div>
+          <div class="ref-eq">T = 2·M·m·g / (M + m)</div>
+        </div>
+        <div class="ref-item">
+          <div class="ref-name">Masa M (desde a)</div>
+          <div class="ref-eq">M = m·(g + a) / (g − a)</div>
+        </div>
+        <div class="ref-item">
+          <div class="ref-name">Masa m (desde a)</div>
+          <div class="ref-eq">m = M·(g − a) / (g + a)</div>
+        </div>
+        <div class="ref-item">
+          <div class="ref-name">Gravedad</div>
+          <div class="ref-eq">g = a·(M + m) / (M − m)</div>
+        </div>
+        <div class="ref-item">
+          <div class="ref-name">Masa M (desde T)</div>
+          <div class="ref-eq">M = T·m / (2·m·g − T)</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="app.js"></script>
+  <script src="animation.js"></script>
+
+</body>
+</html>
